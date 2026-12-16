@@ -18,14 +18,26 @@ Covers `src/lib/pricing.ts` and `src/lib/costEngine.ts`:
 2. **`calculates exact current monthly cost from published per-token prices`**
    - Validates raw token math (`requestsPerMonth / 1e6 * (inTokens * inputRate + outTokens * outputRate)`).
 3. **`proves levers are strictly ordered and never double-counted`**
-   - Verifies the accounting invariant `currentMonthlyCost - sum(levers) === optimizedMonthlyCost`, confirms routing does not double-count on top of a small-tier downgrade, confirms caching is computed on the recommended model rather than the discarded model, confirms batch applies only to post-cache residual spend, and confirms Meterline's 20% discount applies only after batch.
+   - Verifies `currentMonthlyCost - sum(levers) === optimizedMonthlyCost`, confirms routing does not double-count on top of a small-tier downgrade, confirms caching uses the recommended model's rate, confirms batch uses post-cache spend, and confirms Meterline's 20% discount applies last.
 4. **`keeps frontier models when must_stay_frontier is requested and applies routing`**
-   - Confirms `must_stay_frontier` restricts downgrade recommendations to `frontier`-tier models while still calculating safe easy-traffic routing and top-3 model comparisons.
+   - Confirms `must_stay_frontier` keeps `frontier`-tier models while still calculating safe easy-traffic routing and top-3 comparisons.
 5. **`does not credit prompt caching when repeated prefix is below provider 1,024-token minimum`**
-   - Verifies caching returns `$0` and emits a user-facing warning when `avgInputTokens * repeatedPrefixPct < 1024` on providers with a 1,024-token cache threshold.
+   - Verifies caching returns `$0` and shows a warning when `avgInputTokens * repeatedPrefixPct < 1024`.
 6. **`does not credit prompt caching on Groq LPU models that lack caching`**
-   - Verifies models with `cacheReadPer1M === null` receive `$0` caching credit and emit an explanatory warning.
+   - Verifies models without caching support receive `$0` caching credit and an explanatory warning.
 7. **`classifies high-savings (>=$1,000/mo) and already-efficient (<$50/mo) workloads honestly`**
-   - Verifies threshold classification (`high_savings` vs `already_efficient`) without inventing artificial savings.
+   - Verifies threshold classification (`high_savings` vs `already_efficient`) without inventing fake savings.
 
-*(LLM intake schema validation & fallback tests will be added on Day 2 in `src/lib/__tests__/intakeSchema.test.ts`.)*
+### 2. `src/lib/__tests__/intakeSchema.test.ts` (5 tests)
+Covers `src/lib/intakeSchema.ts` and `src/lib/rateLimit.ts`:
+
+8. **`validates well-formed LLM JSON output and keeps inferredFields`**
+   - Verifies valid AI intake payloads pass Zod validation and keep `inferredFields`.
+9. **`rejects malformed or out-of-range LLM output cleanly`**
+   - Verifies negative counts or invalid fields fail safely without throwing.
+10. **`normalizes legacy model names and marks modelId as inferred`**
+    - Verifies legacy names like `gpt-4-turbo` map cleanly to `gpt-6.3-astra` and get flagged as `AI guessed`.
+11. **`enforces per-IP rate limiting`**
+    - Verifies the 10-requests-per-hour-per-IP limit blocks the 11th request.
+12. **`enforces the $5/day hard LLM spend cap`**
+    - Verifies further AI calls are blocked once daily spend hits `$5.00`.
